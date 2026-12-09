@@ -1,0 +1,44 @@
+# Emails the config reviewer a summary of pending, not-yet-notified proposals.
+# Its schedule stays PAUSED: the proposal_reviewer_email job evaluates it on each table update.
+resources:
+  alerts:
+    proposal_alert:
+      display_name: Topological - new config proposals
+      warehouse_id: ${var.warehouse_id}
+      query_text: |-
+        SELECT count(*) OVER () AS new_proposals,
+               date_format(min(p.proposed_at), 'yyyy-MM-dd HH:mm') AS submitted_utc,
+               coalesce(max(p.proposed_by), 'unknown') AS submitted_by,
+               max(p.site) AS site,
+               array_join(array_sort(collect_set(p.table_name)), ', ') AS tables,
+               max(p.comment) AS reason,
+               array_join(collect_list(p.change_summary), ' / ') AS changes,
+               left(p.proposal_id, 8) AS proposal
+        FROM ${var.catalog}.${var.schema}.site_config_proposal p
+        WHERE p.status = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM ${var.catalog}.${var.schema}.site_config_proposal_notified n WHERE n.proposal_id = p.proposal_id)
+        GROUP BY p.proposal_id
+        ORDER BY submitted_utc
+      evaluation:
+        source:
+          name: new_proposals
+        comparison_operator: GREATER_THAN
+        threshold:
+          value:
+            double_value: 0
+        empty_result_state: OK
+        notification:
+          retrigger_seconds: 60
+          notify_on_ok: false
+          subscriptions:
+            - destination_id: ${var.reviewer_destination_id}
+      schedule:
+        quartz_cron_schedule: '0 0 6 * * ?'
+        timezone_id: UTC
+        pause_status: PAUSED
+      custom_summary: 'Topological: {{QUERY_RESULT_VALUE}} new configuration proposal(s) to review'
+      custom_description: >-
+        <p>New configuration change proposals were submitted in the Topological app and are waiting
+        for your review. They do not change the live configuration until approved.</p>{{QUERY_RESULT_TABLE}}<p>Open
+        the <b>Proposals</b> tab in the app to see the full row-by-row diff:
+        <a href="${resources.apps.topological.url}">Topological app</a></p>

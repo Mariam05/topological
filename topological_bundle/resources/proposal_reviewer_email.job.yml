@@ -1,0 +1,38 @@
+# Fires when site_config_proposal changes: evaluates the alert (emails the reviewer), then
+# records the reported proposals in site_config_proposal_notified so they are emailed once.
+resources:
+  jobs:
+    proposal_reviewer_email:
+      name: Topological - proposal reviewer email
+      description: >-
+        Emails the Topological config reviewer when new proposals are saved to
+        ${var.catalog}.${var.schema}.site_config_proposal, then records them in site_config_proposal_notified.
+      email_notifications:
+        on_failure:
+          - ${var.failure_email}
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      # pause_status left unset: active in prod, auto-paused by development mode in dev.
+      trigger:
+        table_update:
+          table_names:
+            - ${var.catalog}.${var.schema}.site_config_proposal
+          min_time_between_triggers_seconds: 60
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+      tasks:
+        - task_key: email_reviewer
+          alert_task:
+            alert_id: ${resources.alerts.proposal_alert.id}
+        - task_key: mark_notified
+          depends_on:
+            - task_key: email_reviewer
+          notebook_task:
+            notebook_path: ../src/mark_proposals_notified.ipynb
+            base_parameters:
+              run_start: '{{job.start_time.iso_datetime}}'
+              job_run_id: '{{job.run_id}}'

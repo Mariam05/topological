@@ -1,0 +1,14 @@
+# Topological Streamlit app (HSTNT terminal site map, what-if editing, proposals).
+# Source is the Git repo root (app.py, app.yaml, requirements.txt); env vars live in app.yaml.
+resources:
+  apps:
+    topological:
+      name: ${var.app_name}
+      description: Topological - terminal site map with what-if configuration editing
+      source_code_path: ../..
+      resources:
+        - name: sql-warehouse
+          description: SQL warehouse for config views
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE

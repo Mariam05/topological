@@ -1,0 +1,64 @@
+# This is a Declarative Automation Bundle definition for topological_bundle.
+# See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+bundle:
+  name: topological_bundle
+  uuid: 50f8e3b5-33c7-47a9-94e7-ac35a36baf4a
+
+include:
+  - resources/*.yml
+
+# The Streamlit app source (app.py, app.yaml, requirements.txt) lives at the Git repo root,
+# one level above this bundle, so sync the whole repo.
+sync:
+  paths:
+    - ..
+
+# Variable declarations. Defaults match the live HSTNT setup; override per target.
+variables:
+  catalog:
+    description: Catalog holding the site_config_* tables and site_map_* views
+    default: app_challenge_flowprint
+  schema:
+    description: Schema holding the site_config_* tables and site_map_* views
+    default: default
+  warehouse_id:
+    description: SQL warehouse used by the app and the alert (Topographical-SQL-Warehoues)
+    default: d6e85041a2034cc0
+  app_name:
+    description: Databricks App name (lowercase letters, digits, hyphens; workspace-unique)
+    default: topological-${workspace.current_user.domain_friendly_name}
+  reviewer_destination_id:
+    description: Notification destination 'Topological config reviewers' emailed about new proposals
+    default: 72fe3794-6526-4984-be2f-cd6c1ce95108
+  failure_email:
+    description: Who is emailed when the reviewer job fails
+    default: mariam@cloudsafari.ca
+
+targets:
+  dev:
+    # The default target uses 'mode: development' to create a development copy.
+    # - Deployed resources get prefixed with '[dev my_user_name]'
+    # - Any job schedules and triggers are paused by default.
+    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-7405606368518185.5.azuredatabricks.net
+    variables:
+      catalog: app_challenge_flowprint
+      schema: default
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-7405606368518185.5.azuredatabricks.net
+      # We explicitly deploy to /Workspace/Users/mariam@cloudsafari.ca to make sure we only have a single copy.
+      root_path: /Workspace/Users/mariam@cloudsafari.ca/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: app_challenge_flowprint
+      schema: default
+      # Live app name. Bind the existing app/job/alert before the first prod deploy
+      # (databricks bundle deployment bind ... -t prod) so they are not recreated.
+      app_name: topological
+    permissions:
+      - user_name: mariam@cloudsafari.ca
+        level: CAN_MANAGE
